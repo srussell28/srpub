@@ -271,7 +271,11 @@ echo ""
 echo "--- Claude config ---"
 
 mkdir -p "$HOME/.claude/skills"
-if [ -f "$SRPUB_DIR/claude/CLAUDE.md" ]; then
+# A wrapper that @-imports this repo's CLAUDE.md (to add machine-local notes)
+# is left in place.
+if grep -qs '^@.*/claude/CLAUDE\.md' "$HOME/.claude/CLAUDE.md"; then
+    echo "$HOME/.claude/CLAUDE.md imports the repo CLAUDE.md; leaving it alone."
+elif [ -f "$SRPUB_DIR/claude/CLAUDE.md" ]; then
     install_link "$SRPUB_DIR/claude/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
 fi
 found_skill=false

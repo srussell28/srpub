@@ -26,7 +26,7 @@
 
 - **No stacked PRs unless I ask**: a "separate branch/PR" is always based on the trunk, never on another feature branch.  Merging a stacked PR just folds it into its parent PR, which is not a separation.  If the split work depends on an open PR's changes, say so and carry the final content in the new PR (accepting a conflict for whichever merges second) rather than stacking.
 
-- **Worktrees**: Git worktrees are permitted for parallel development on separate branches.
+- **Worktrees**: Git worktrees are permitted for parallel development on separate branches.  When I ask for a new worktree and I might cd in to work on it, and the repo has an `.envrc`, pre-start direnv there: `direnv allow`, then `direnv exec . true` in the background (it can take a few minutes).  Skip this only for worktrees used exclusively by an agent (e.g. a subagent's test branch).
 
 - **Repo lock**: Because multiple Claude sessions can run concurrently against the same checkout (one per tmux window), a file-based lock lives at `.git/.claude-lock`. A PreToolUse hook (`claude/hooks/pre-tool-lock.sh`) acquires/refreshes this lock on every tool call so only one session edits files at a time. If the hook blocks a tool call, it means another session is actively working — the hook will wait up to 60s for it to finish, then stop and ask. The lock also records which branch was active when it was acquired; if the branch changes mid-session the hook blocks and asks for confirmation (matching the manual branch-check rule above). The lock expires automatically after 5 minutes of inactivity, so a crashed session never permanently blocks. To force-clear a stale lock: `rm $(git rev-parse --git-dir)/.claude-lock`.
 

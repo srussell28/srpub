@@ -188,6 +188,15 @@ def ct_key(s):
     return key
 
 
+def set_tab_title(name):
+    """Mirrors bashrc's tab naming: Apple Terminal tab, tmux window, else window title."""
+    if os.environ.get("TMUX"):
+        subprocess.run(["tmux", "rename-window", name], check=False)
+    else:
+        code = 1 if os.environ.get("TERM_PROGRAM") == "Apple_Terminal" else 0
+        print(f"\033]{code};{name}\a", end="", flush=True)
+
+
 def open_in_tmux(s, key):
     if not tmux_live(key):
         srpub = Path(__file__).resolve().parent.parent
@@ -274,6 +283,7 @@ def main():
             file=sys.stderr,
         )
     print(grey_str(f"cd {os.getcwd()} && claude --resume {s['sid']}"))
+    set_tab_title((s["title"] or s["sid"])[:40])
     os.execvp("claude", ["claude", "--resume", s["sid"]])
 
 

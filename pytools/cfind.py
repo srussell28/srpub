@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""cfind [-s] TERM [TERM ...] — find a past claude session and resume it.
+"""cfind [-s] [-t] TERM [TERM ...] — find a past claude session and resume it.
 
 Default: sessions matching all terms, ranked by where terms hit + recency.
--s: smart mode — any-term match, then Claude (haiku) reranks; TERMS can be a description."""
+-s: smart mode — any-term match, then Claude (haiku) reranks; TERMS can be a description.
+-t: open in a ct tmux session (an ephemeral <repo>/~<title> one if it has no alias).
+A session already live in tmux is always attached to rather than resumed twice."""
 
 import json
 import math
@@ -157,10 +159,51 @@ def print_session(i, s, aliases):
     print(f"     {' '.join(s['prompt'].split())[:100]}\n")
 
 
+def tmux_live(key):
+    cmd = ["tmux", "has-session", "-t", f"={key}"]
+    return (
+        shutil.which("tmux")
+        and subprocess.run(cmd, check=False, capture_output=True).returncode == 0
+    )
+
+
+def ct_key(s):
+    """Ephemeral ct key <repo>/~<title-slug>, registered in branch_sessions."""
+    git = [
+        "git",
+        "-C",
+        s["cwd"],
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-common-dir",
+    ]
+    common = subprocess.run(
+        git, check=False, capture_output=True, text=True
+    ).stdout.strip()
+    repo = Path(common).parent.name if common else Path(s["cwd"]).name
+    slug = re.sub(r"[^a-z0-9]+", "-", (s["title"] or s["sid"]).lower()).strip("-")[:30]
+    key = f"{repo}/~{slug}"
+    with open(BRANCH_SESSIONS, "a") as f:
+        f.write(f"{key} {s['sid']}\n")
+    return key
+
+
+def open_in_tmux(s, key):
+    if not tmux_live(key):
+        srpub = Path(__file__).resolve().parent.parent
+        run = f"source '{srpub}/bashrc' && claude_resume_or_new '{key}'"
+        subprocess.run(
+            ["tmux", "new", "-d", "-s", key, "-c", s["cwd"], run], check=True
+        )
+    verb = "switch-client" if os.environ.get("TMUX") else "attach"
+    print(grey_str(f"tmux {verb} -t {key}"))
+    os.execvp("tmux", ["tmux", verb, "-t", f"={key}"])
+
+
 def main():
     args = sys.argv[1:]
-    smart = "-s" in args
-    query = " ".join(a for a in args if a != "-s")
+    smart, use_tmux = "-s" in args, "-t" in args
+    query = " ".join(a for a in args if a not in ("-s", "-t"))
     if not query or args[0] in ("-h", "--help"):
         print(__doc__.strip())
         return
@@ -212,6 +255,14 @@ def main():
         print("Cancelled.")
         return
     s = found[int(choice) - 1]
+    keys = aliases.get(s["sid"], [])
+    live = next((k for k in keys if tmux_live(k)), None)
+    if live or (use_tmux and shutil.which("tmux") and os.path.isdir(s["cwd"])):
+        open_in_tmux(s, live or (keys[0] if keys else ct_key(s)))
+    if use_tmux:
+        print(
+            yellow_str("tmux or original dir missing; resuming here"), file=sys.stderr
+        )
     # --resume only finds sessions from the cwd they were started in
     if s["cwd"] and os.path.isdir(s["cwd"]):
         os.chdir(s["cwd"])
